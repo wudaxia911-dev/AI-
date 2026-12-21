@@ -88,10 +88,22 @@
           <input id="auth-password" type="password" placeholder="輸入密碼" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-cyan-400" />
         </div>
 
+        <div id="join-host-password-box" class="space-y-1.5 pt-1 rounded-2xl bg-amber-500/10 border border-amber-400/25 p-3">
+          <label class="flex items-center gap-2 text-xs text-amber-200 font-bold cursor-pointer">
+            <input id="auth-as-host" type="checkbox" class="accent-amber-400 rounded" />
+            我要以「房主」身分登入
+          </label>
+          <input id="auth-join-host-password" type="password" placeholder="房主密碼（非房主可留空）" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-amber-400 text-xs" />
+        </div>
+
         <div id="create-extra" class="hidden space-y-3 pt-1">
           <div>
             <label class="block text-xs text-slate-400 mb-1">日曆標題</label>
             <input id="auth-title" type="text" placeholder="例：期末專題進度板" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">房主密碼（至少 4 碼，登入與管理用）</label>
+            <input id="auth-host-password" type="password" placeholder="設定房主專屬密碼" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-amber-400" />
           </div>
           <div>
             <label class="block text-xs text-slate-400 mb-1">存續模式</label>
@@ -168,6 +180,22 @@
     </div>
   </div>
 
+  <!-- 房主密碼二次驗證 Modal -->
+  <div id="host-verify-modal" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-sm w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-black text-amber-300"><i class="fa-solid fa-key mr-1.5"></i>輸入房主密碼</h2>
+        <button id="close-host-verify-btn" class="text-xs px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20">取消</button>
+      </div>
+      <p class="text-xs text-slate-300">此操作需要<strong>房主密碼</strong>驗證。</p>
+      <input id="host-verify-input" type="password" placeholder="輸入房主密碼" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-amber-400 text-sm" />
+      <p id="host-verify-error" class="text-xs text-rose-400 hidden"></p>
+      <button id="host-verify-submit-btn" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs">
+        驗證並解鎖房主權限
+      </button>
+    </div>
+  </div>
+
   <!-- 主工作台 -->
   <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 space-y-6">
     <!-- 房間資訊與分頁切換 -->
@@ -177,9 +205,12 @@
           <span id="cal-title" class="text-xl font-black text-white">期末專題進度板</span>
           <span id="cal-code-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">#4827</span>
           <span id="cal-mode-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/10 text-slate-300">常駐日曆</span>
-          <span id="host-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/30">房主：大蝦</span>
+          <span id="host-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/10 text-slate-300 border border-white/15">組員模式</span>
+          <button id="verify-host-inline-btn" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30">
+            房主密碼登入
+          </button>
         </div>
-        <p class="text-xs text-slate-400">目前身分：<span id="current-user-label" class="text-slate-200 font-bold">訪客</span> · 刪除他人預約／排程已受保護（僅本人或房主可刪）</p>
+        <p class="text-xs text-slate-400">目前身分：<span id="current-user-label" class="text-slate-200 font-bold">訪客</span> · 刪除他人預約／排程已受保護（僅本人或已驗證房主可刪）</p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -319,9 +350,6 @@
   </footer>
 
   <script type="module">
-    // =========================================================================
-    // ↓ 貼上你的 Firebase Realtime Database 設定（留空時自動走本機/離線示範儲存）
-    // =========================================================================
     const firebaseConfig = {
       apiKey: "AIzaSyBWE97YZB77DPf6ytRF9UQB_xWlSs9j1Zg",
       authDomain: "collab-calendar-19901.firebaseapp.com",
@@ -351,6 +379,7 @@
 
     const LOCAL_KEY = "wdx_collab_calendars_v1";
     const SESSION_KEY = "wdx_collab_session_v1";
+    const HOST_AUTH_KEY = "wdx_collab_host_auth_v1";
     const DAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
     const MARKER_ICONS = {
       bomb: "💣",
@@ -382,8 +411,20 @@
     let schedSelectedDate = "2026-12-21";
     let schedOwnerFilter = "__ALL__";
 
+    let hostVerifiedRooms = {};
+    try { hostVerifiedRooms = JSON.parse(sessionStorage.getItem(HOST_AUTH_KEY)) || {}; }
+    catch { hostVerifiedRooms = {}; }
+
+    function setRoomHostVerified(code, hash) {
+      if (!code || !hash) return;
+      hostVerifiedRooms[code] = hash;
+      sessionStorage.setItem(HOST_AUTH_KEY, JSON.stringify(hostVerifiedRooms));
+    }
+
     function isHost() {
-      return Boolean(roomData.meta?.host && currentUser === roomData.meta.host);
+      const expected = roomData.meta?.hostPassHash;
+      if (!currentRoom || !expected) return false;
+      return hostVerifiedRooms[currentRoom] === expected;
     }
     function canManageItem(owner) {
       return isHost() || (owner && owner === currentUser);
@@ -434,21 +475,10 @@
           return renderAll();
         }
         const updates = {};
-        if (opts.allowedDays) {
-          updates["meta/allowedDays"] = opts.allowedDays;
-        }
-        if (opts.bookingId) {
-          const b = nextData.bookings?.[opts.bookingId];
-          updates[`bookings/${opts.bookingId}`] = b || null;
-        }
-        if (opts.scheduleId) {
-          const s = nextData.schedules?.[opts.scheduleId];
-          updates[`schedules/${opts.scheduleId}`] = s || null;
-        }
-        if (opts.markerId) {
-          const m = nextData.markers?.[opts.markerId];
-          updates[`markers/${opts.markerId}`] = m || null;
-        }
+        if (opts.allowedDays) updates["meta/allowedDays"] = opts.allowedDays;
+        if (opts.bookingId) updates[`bookings/${opts.bookingId}`] = nextData.bookings?.[opts.bookingId] || null;
+        if (opts.scheduleId) updates[`schedules/${opts.scheduleId}`] = nextData.schedules?.[opts.scheduleId] || null;
+        if (opts.markerId) updates[`markers/${opts.markerId}`] = nextData.markers?.[opts.markerId] || null;
         if (opts.clearBookingsAndSchedules) {
           updates["bookings"] = null;
           updates["schedules"] = null;
@@ -456,11 +486,11 @@
         if (Object.keys(updates).length) {
           await window.__firebaseUpdate(dbRef(`calendars/${code}`), updates);
         } else {
-          const subUpdates = {};
-          subUpdates["bookings"] = nextData.bookings && Object.keys(nextData.bookings).length ? nextData.bookings : null;
-          subUpdates["schedules"] = nextData.schedules && Object.keys(nextData.schedules).length ? nextData.schedules : null;
-          subUpdates["markers"] = nextData.markers && Object.keys(nextData.markers).length ? nextData.markers : null;
-          await window.__firebaseUpdate(dbRef(`calendars/${code}`), subUpdates);
+          await window.__firebaseUpdate(dbRef(`calendars/${code}`), {
+            bookings: nextData.bookings && Object.keys(nextData.bookings).length ? nextData.bookings : null,
+            schedules: nextData.schedules && Object.keys(nextData.schedules).length ? nextData.schedules : null,
+            markers: nextData.markers && Object.keys(nextData.markers).length ? nextData.markers : null
+          });
         }
       } else {
         const db = loadLocalDB();
@@ -802,8 +832,8 @@
     function renderSettingsModal() {
       const host = isHost();
       document.getElementById("settings-role-hint").textContent = host
-        ? `你是房主（${roomData.meta?.host}），可調整開放星期、管理預約與放置期限炸彈／圖示`
-        : `目前為組員檢視模式（房主：${roomData.meta?.host || "未設定"}）；僅房主可修改開放星期與全區預約`;
+        ? `房主密碼已驗證（${roomData.meta?.host || "房主"}），可調整開放星期、管理預約與放置期限炸彈／圖示`
+        : `目前為組員檢視模式；需通過房主密碼驗證才可修改開放星期與全區預約`;
 
       const allowed = getAllowedDays();
       const box = document.getElementById("allowed-days-box");
@@ -885,7 +915,17 @@
       document.getElementById("cal-title").textContent = roomData.meta?.title || `協作日曆 #${currentRoom}`;
       document.getElementById("cal-code-badge").textContent = `#${currentRoom}`;
       document.getElementById("cal-mode-badge").textContent = roomData.meta?.mode === "temporary" ? "臨時活動" : "常駐日曆";
-      document.getElementById("host-badge").textContent = `房主：${roomData.meta?.host || "未設定"}`;
+      const hostBadge = document.getElementById("host-badge");
+      const verifyBtn = document.getElementById("verify-host-inline-btn");
+      if (isHost()) {
+        hostBadge.textContent = `房主已驗證（${roomData.meta?.host || "房主"}）`;
+        hostBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35";
+        if (verifyBtn) verifyBtn.classList.add("hidden");
+      } else {
+        hostBadge.textContent = "組員模式";
+        hostBadge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/10 text-slate-300 border border-white/15";
+        if (verifyBtn) verifyBtn.classList.remove("hidden");
+      }
       document.getElementById("current-user-label").textContent = currentUser;
       document.getElementById("room-status-text").textContent = HAS_FIREBASE
         ? `已連線 Firebase Realtime Database · 房號 ${currentRoom}`
@@ -915,12 +955,14 @@
     document.getElementById("mode-join-tab").onclick = () => {
       authMode = "join";
       document.getElementById("create-extra").classList.add("hidden");
+      document.getElementById("join-host-password-box").classList.remove("hidden");
       document.getElementById("mode-join-tab").className = "py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40";
       document.getElementById("mode-create-tab").className = "py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10";
     };
     document.getElementById("mode-create-tab").onclick = () => {
       authMode = "create";
       document.getElementById("create-extra").classList.remove("hidden");
+      document.getElementById("join-host-password-box").classList.add("hidden");
       document.getElementById("mode-create-tab").className = "py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40";
       document.getElementById("mode-join-tab").className = "py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10";
     };
@@ -956,12 +998,20 @@
             errEl.classList.remove("hidden");
             return;
           }
+          const hostPass = document.getElementById("auth-host-password").value.trim();
+          if (hostPass.length < 4) {
+            errEl.textContent = "建房時請設定至少 4 碼的房主密碼。";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          const hostPassHash = await sha256(hostPass);
           const title = document.getElementById("auth-title").value.trim() || `協作日曆 #${code}`;
           const mode = document.getElementById("auth-mode").value;
           currentRoom = code;
           currentUser = nick;
+          setRoomHostVerified(code, hostPassHash);
           await safeWriteRoom(code, {
-            meta: { title, mode, host: nick, allowedDays: [0, 1, 2, 3, 4, 5, 6], passHash, createdAt: Date.now() },
+            meta: { title, mode, host: nick, hostPassHash, allowedDays: [0, 1, 2, 3, 4, 5, 6], passHash, createdAt: Date.now() },
             bookings: {},
             schedules: {},
             markers: {}
@@ -969,9 +1019,25 @@
           subscribeRoom(code);
         } else {
           if (!existing || !existing.meta || existing.meta.passHash !== passHash) {
-            errEl.textContent = "房號不存在或密碼錯誤。";
+            errEl.textContent = "房號不存在或房間密碼錯誤。";
             errEl.classList.remove("hidden");
             return;
+          }
+          const wantHost = document.getElementById("auth-as-host").checked;
+          const joinHostPass = document.getElementById("auth-join-host-password").value.trim();
+          if (wantHost) {
+            if (!existing.meta.hostPassHash) {
+              errEl.textContent = "此房間尚未設定房主密碼。";
+              errEl.classList.remove("hidden");
+              return;
+            }
+            const joinHostHash = await sha256(joinHostPass);
+            if (joinHostHash !== existing.meta.hostPassHash) {
+              errEl.textContent = "房主密碼錯誤，無法以房主身分登入。";
+              errEl.classList.remove("hidden");
+              return;
+            }
+            setRoomHostVerified(code, joinHostHash);
           }
           currentRoom = code;
           currentUser = nick;
@@ -996,7 +1062,7 @@
       const db = loadLocalDB();
       if (!db["4827"]) {
         db["4827"] = {
-          meta: { title: "期末專題進度板", mode: "persistent", host: "大蝦", allowedDays: [0, 1, 2, 3, 4, 5, 6], passHash: await sha256("1234"), createdAt: Date.now() },
+          meta: { title: "期末專題進度板", mode: "persistent", host: "大蝦", hostPassHash: await sha256("9527"), allowedDays: [0, 1, 2, 3, 4, 5, 6], passHash: await sha256("1234"), createdAt: Date.now() },
           bookings: {
             b_1: { date: "2026-12-21", time: "14:00", title: "音效與程式對接", owner: "大蝦", status: "conflict", note: "借 2F 討論室", comments: { c_1: { author: "小明", text: "我 14:00 也會用，能改 15:30 嗎？", time: "17:20" } } },
             b_2: { date: "2026-12-21", time: "14:30", title: "美術貼圖驗收", owner: "小美", status: "conflict", note: "需投影幕", comments: {} }
@@ -1015,12 +1081,57 @@
       document.getElementById("auth-modal").classList.add("hidden");
     };
 
+    let pendingOpenSettingsAfterVerify = false;
+    function openHostVerifyModal(openSettingsAfter = false) {
+      if (!currentRoom) return alert("請先進入房間。");
+      if (!roomData.meta?.hostPassHash) return alert("此房間尚未設定房主密碼。");
+      pendingOpenSettingsAfterVerify = openSettingsAfter;
+      document.getElementById("host-verify-input").value = "";
+      document.getElementById("host-verify-error").classList.add("hidden");
+      document.getElementById("host-verify-modal").classList.remove("hidden");
+    }
+
+    document.getElementById("close-host-verify-btn").onclick = () => {
+      pendingOpenSettingsAfterVerify = false;
+      document.getElementById("host-verify-modal").classList.add("hidden");
+    };
+
+    document.getElementById("host-verify-submit-btn").onclick = async () => {
+      const errEl = document.getElementById("host-verify-error");
+      errEl.classList.add("hidden");
+      const key = document.getElementById("host-verify-input").value.trim();
+      if (!key) {
+        errEl.textContent = "請輸入房主密碼。";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const hash = await sha256(key);
+      if (hash !== roomData.meta?.hostPassHash) {
+        errEl.textContent = "房主密碼錯誤。";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      setRoomHostVerified(currentRoom, hash);
+      document.getElementById("host-verify-modal").classList.add("hidden");
+      renderAll();
+      if (pendingOpenSettingsAfterVerify) {
+        pendingOpenSettingsAfterVerify = false;
+        document.getElementById("marker-date").value = selectedDate;
+        renderSettingsModal();
+        document.getElementById("settings-modal").classList.remove("hidden");
+      }
+    };
+
+    document.getElementById("verify-host-inline-btn").onclick = () => openHostVerifyModal(false);
+
     document.getElementById("open-host-settings-btn").onclick = () => {
       if (!currentRoom) return alert("請先進入房間。");
+      if (!isHost()) return openHostVerifyModal(true);
       document.getElementById("marker-date").value = selectedDate;
       renderSettingsModal();
       document.getElementById("settings-modal").classList.remove("hidden");
     };
+
     document.getElementById("close-settings-btn").onclick = () => {
       document.getElementById("settings-modal").classList.add("hidden");
     };
@@ -1091,7 +1202,6 @@
     document.getElementById("sched-selected-date-label").textContent = schedSelectedDate;
     document.getElementById("sched-day-title").textContent = schedSelectedDate;
 
-    // 讓整個日期與時間輸入框都能直接喚起選擇器
     [bookingDateEl, bookingTimeEl, schedDateEl, document.getElementById("marker-date")].forEach(el => {
       el.addEventListener("click", () => {
         if (typeof el.showPicker === "function") {
