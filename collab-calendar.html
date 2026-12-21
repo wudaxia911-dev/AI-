@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WDX 協作日曆工作台 | 預約協調 × 排程規劃</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    body {
+      background: #080b14;
+      color: #f1f5f9;
+      font-family: "Inter", "Noto Sans TC", sans-serif;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+    }
+    .picker-field {
+      position: relative;
+      cursor: pointer;
+      color-scheme: dark;
+    }
+    .picker-field::-webkit-calendar-picker-indicator {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- 頂部列 -->
+  <header class="sticky top-0 z-30 glass border-b border-white/10 px-4 py-3">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300">
+          <i class="fa-solid fa-calendar-check"></i>
+        </div>
+        <div>
+          <h1 class="font-black text-base sm:text-lg tracking-wide text-white">WDX 協作日曆工作台</h1>
+          <p id="room-status-text" class="text-[11px] text-slate-400">尚未連線房間（可先用內建離線模擬測試，貼上 Firebase config 後同步雲端）</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="open-host-settings-btn" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/35 text-xs font-bold">
+          <i class="fa-solid fa-sliders mr-1"></i>房間設定
+        </button>
+        <button id="switch-room-btn" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">
+          切換 / 密碼解鎖
+        </button>
+        <a href="index.html" class="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold">
+          返回首頁
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- 房間建立 / 密碼解鎖 Modal -->
+  <div id="auth-modal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-black text-white">進入或建立協作日曆</h2>
+        <button id="demo-offline-btn" class="text-xs px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-200 border border-purple-400/30">
+          離線示範模式
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 text-xs font-bold">
+        <button id="mode-join-tab" class="py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40">加入現有房間</button>
+        <button id="mode-create-tab" class="py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10">建立新房間</button>
+      </div>
+
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">你的暱稱</label>
+          <input id="auth-nickname" type="text" placeholder="例：大蝦" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">4 位數房號</label>
+          <input id="auth-code" type="text" maxlength="4" placeholder="例：4827" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">房間密碼（防止他人進入）</label>
+          <input id="auth-password" type="password" placeholder="輸入密碼" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-cyan-400" />
+        </div>
+
+        <div id="create-extra" class="hidden space-y-3 pt-1">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">日曆標題</label>
+            <input id="auth-title" type="text" placeholder="例：期末專題進度板" class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/15 focus:outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">存續模式</label>
+            <select id="auth-mode" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/15 focus:outline-none focus:border-cyan-400">
+              <option value="persistent">常駐日曆（長期保存，可手動清除）</option>
+              <option value="temporary">臨時活動（短期協調用，可一鍵封存）</option>
+            </select>
+          </div>
+        </div>
+        <p id="auth-error" class="text-xs text-rose-400 hidden"></p>
+      </div>
+
+      <button id="auth-submit-btn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 font-extrabold text-sm text-white">
+        解鎖並進入日曆
+      </button>
+    </div>
+  </div>
+
+  <!-- 房主設定 Modal（開放星期／預約管理／日曆炸彈與圖示） -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-black text-white">房間規則與日曆標記管理</h2>
+          <p id="settings-role-hint" class="text-xs text-slate-400">房主可調整開放星期、管理預約與放置期限炸彈／圖示</p>
+        </div>
+        <button id="close-settings-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs">關閉</button>
+      </div>
+
+      <!-- 1. 開放星期設定 -->
+      <div class="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-3">
+        <h3 class="text-sm font-extrabold text-cyan-300">可預約與排程的星期</h3>
+        <div id="allowed-days-box" class="grid grid-cols-7 gap-2 text-xs"></div>
+      </div>
+
+      <!-- 2. 新增期限炸彈 / 活動圖示 -->
+      <form id="marker-form" class="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-3">
+        <h3 class="text-sm font-extrabold text-amber-300">在日曆放置炸彈 / 活動圖示（期限、死線、里程碑）</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <input id="marker-date" type="date" required class="picker-field px-3 py-2 rounded-xl bg-slate-900 border border-white/20 text-xs text-white" />
+          <select id="marker-icon" class="px-3 py-2 rounded-xl bg-slate-900 border border-white/20 text-xs text-white">
+            <option value="bomb">💣 期限炸彈（Deadline）</option>
+            <option value="flag">🚩 里程碑（Milestone）</option>
+            <option value="star">⭐ 重要活動（Event）</option>
+            <option value="alert">⚠️ 注意事項（Alert）</option>
+            <option value="lock">🔒 封存／休止（Lock）</option>
+          </select>
+          <input id="marker-label" type="text" required placeholder="標記說明（例：交初版）" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-white/20 text-xs text-white" />
+        </div>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-xs font-extrabold">
+          放置到日曆
+        </button>
+        <div id="marker-list" class="space-y-1.5 pt-2"></div>
+      </form>
+
+      <!-- 3. 預約管理（房主可改狀態或刪除任意預約） -->
+      <div class="rounded-2xl bg-black/35 border border-white/10 p-4 space-y-2.5">
+        <h3 class="text-sm font-extrabold text-emerald-300">預約管理清單</h3>
+        <div id="admin-bookings-list" class="space-y-2 max-h-56 overflow-y-auto"></div>
+      </div>
+
+      <!-- 4. 危險區域：房主刪除整間房間 -->
+      <div id="host-danger-zone" class="rounded-2xl bg-rose-950/35 border border-rose-500/35 p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-extrabold text-rose-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>危險區域：刪除整間房間</h3>
+            <p class="text-[11px] text-rose-200/75">僅房主可用。刪除後會移除此房的 meta、預約、排程與標記（需輸入 4 位數房號二次確認）。</p>
+          </div>
+          <button type="button" id="delete-room-btn" class="px-4 py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-extrabold">
+            刪除房間
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主工作台 -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 space-y-6">
+    <!-- 房間資訊與分頁切換 -->
+    <section class="glass rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="cal-title" class="text-xl font-black text-white">期末專題進度板</span>
+          <span id="cal-code-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">#4827</span>
+          <span id="cal-mode-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/10 text-slate-300">常駐日曆</span>
+          <span id="host-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/30">房主：大蝦</span>
+        </div>
+        <p class="text-xs text-slate-400">目前身分：<span id="current-user-label" class="text-slate-200 font-bold">訪客</span> · 刪除他人預約／排程已受保護（僅本人或房主可刪）</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="tab-booking-btn" class="px-4 py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40 text-xs font-extrabold">
+          <i class="fa-solid fa-handshake mr-1"></i>預約與撞期協調
+        </button>
+        <button id="tab-schedule-btn" class="px-4 py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10 text-xs font-extrabold">
+          <i class="fa-solid fa-list-check mr-1"></i>後續排程規劃
+        </button>
+        <button id="clear-room-btn" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold">
+          清除此房資料
+        </button>
+      </div>
+    </section>
+
+    <!-- 分頁 1：預約與撞期協調 -->
+    <section id="view-booking" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 glass rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white" id="month-label">2026 年 12 月</h2>
+          <div class="flex items-center gap-2">
+            <button id="prev-month-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+            <button id="today-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">今天</button>
+            <button id="next-month-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400">
+          <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+        </div>
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1.5"></div>
+      </div>
+
+      <div class="lg:col-span-5 space-y-5">
+        <form id="booking-form" class="glass rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-black text-cyan-300">新增預約</h3>
+            <span id="selected-date-label" class="text-xs text-slate-400">2026-12-21</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="booking-date" type="date" required
+              class="picker-field w-full px-3 py-2.5 rounded-xl bg-slate-900/90 text-white border border-white/20 text-sm focus:outline-none focus:border-cyan-400" />
+            <div class="flex items-center gap-1.5">
+              <input id="booking-time" type="time" step="900" value="14:00" required
+                class="picker-field flex-1 px-3 py-2.5 rounded-xl bg-slate-900/90 text-white border border-white/20 text-sm focus:outline-none focus:border-cyan-400" />
+              <select id="booking-time-preset" title="快速選時段"
+                class="px-2.5 py-2.5 rounded-xl bg-slate-900/90 text-cyan-200 border border-white/20 text-xs focus:outline-none focus:border-cyan-400">
+                <option value="">快選</option>
+                <option value="09:00">09:00</option>
+                <option value="10:30">10:30</option>
+                <option value="13:30">13:30</option>
+                <option value="14:00">14:00</option>
+                <option value="15:30">15:30</option>
+                <option value="17:00">17:00</option>
+                <option value="19:00">19:00</option>
+                <option value="20:30">20:30</option>
+              </select>
+            </div>
+          </div>
+          <input id="booking-title" type="text" required placeholder="預約事項（例：借 2F 討論室對接音效）" class="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm" />
+          <input id="booking-note" type="text" placeholder="備註／需求（選填）" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs" />
+          <p id="booking-rule-hint" class="text-[11px] text-amber-300 hidden"></p>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs">
+            送出預約
+          </button>
+        </form>
+
+        <div class="glass rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-black text-white">當日預約與協調區</h3>
+            <span id="conflict-banner" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+              偵測到撞期，請留言協調
+            </span>
+          </div>
+          <div id="day-bookings-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 分頁 2：後續排程規劃（同房間多人同步＋月曆檢視） -->
+    <section id="view-schedule" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 glass rounded-3xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-black text-purple-300" id="sched-month-label">2026 年 12 月</h2>
+            <p class="text-[11px] text-slate-400">點選日期查看同房間組員的後續排程；未定日排程會列在下方「待定日期」</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="sched-prev-month-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+            <button id="sched-today-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">今天</button>
+            <button id="sched-next-month-btn" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400">
+          <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+        </div>
+        <div id="sched-calendar-grid" class="grid grid-cols-7 gap-1.5"></div>
+      </div>
+
+      <div class="lg:col-span-5 space-y-5">
+        <form id="schedule-form" class="glass rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-black text-purple-300">新增後續排程</h3>
+            <span id="sched-selected-date-label" class="text-xs text-slate-400">2026-12-21</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <input id="sched-phase" type="text" placeholder="階段（例：測試週）" class="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs" />
+            <input id="sched-date" type="date" class="picker-field w-full px-3 py-2 rounded-xl bg-slate-900/90 text-white border border-white/20 text-xs" />
+          </div>
+          <input id="sched-title" type="text" required placeholder="後續行程標題（例：整合角色動畫與音效）" class="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-white/15 text-sm" />
+          <input id="sched-note" type="text" placeholder="備註／分工說明（選填）" class="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs" />
+          <p id="sched-rule-hint" class="text-[11px] text-amber-300 hidden"></p>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-black text-xs">
+            加入排程（同步同房組員）
+          </button>
+        </form>
+
+        <div class="glass rounded-3xl p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-black text-white">當日排程（<span id="sched-day-title">2026-12-21</span>）</h3>
+            <select id="sched-owner-filter" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-white/15 text-[11px] text-slate-200">
+              <option value="__ALL__">全部組員</option>
+            </select>
+          </div>
+          <div id="sched-day-list" class="space-y-2.5"></div>
+        </div>
+
+        <div class="glass rounded-3xl p-5 space-y-3">
+          <h3 class="text-sm font-black text-purple-300">未定日期／全部排程總覽</h3>
+          <div id="schedule-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="glass border-t border-white/10 px-4 py-4 text-center text-xs text-slate-400">
+    WDX 協作日曆工作台 · 擁有權刪改保護、開放星期設定、期限炸彈／圖示標記、全區可點日期與時間選擇器
+  </footer>
+
+  <script type="module">
+    // =========================================================================
+    // ↓ 貼上你的 Firebase Realtime Database 設定（留空時自動走本機/離線示範儲存）
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyBWE97YZB77DPf6ytRF9UQB_xWlSs9j1Zg",
+      authDomain: "collab-calendar-19901.firebaseapp.com",
+      databaseURL: "https://collab-calendar-19901-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "collab-calendar-19901",
+      storageBucket: "collab-calendar-19901.firebasestorage.app",
+      messagingSenderId: "731692258417",
+      appId: "1:731692258417:web:ecdb9e0b1bf29127c677d0"
+    };
+
+    const HAS_FIREBASE = Boolean(firebaseConfig && firebaseConfig.databaseURL);
+    let dbRef = null;
+    let setFn = null;
+
+    if (HAS_FIREBASE) {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+      const { getDatabase, ref, get, set, update, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+      window.__firebaseDb = db;
+      window.__firebaseGet = get;
+      setFn = set;
+      window.__firebaseUpdate = update;
+      dbRef = (path) => ref(db, path);
+      window.__firebaseOnValue = (path, cb) => onValue(ref(db, path), cb);
+    }
+
+    const LOCAL_KEY = "wdx_collab_calendars_v1";
+    const SESSION_KEY = "wdx_collab_session_v1";
+    const DAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+    const MARKER_ICONS = {
+      bomb: "💣",
+      flag: "🚩",
+      star: "⭐",
+      alert: "⚠️",
+      lock: "🔒"
+    };
+
+    function loadLocalDB() {
+      try { return JSON.parse(localStorage.getItem(LOCAL_KEY)) || {}; }
+      catch { return {}; }
+    }
+    function saveLocalDB(data) {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+    }
+    async function sha256(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    let authMode = "join";
+    let currentRoom = null;
+    let currentUser = "訪客";
+    let roomData = { meta: {}, bookings: {}, schedules: {}, markers: {} };
+    let viewDate = new Date(2026, 11, 21);
+    let selectedDate = "2026-12-21";
+    let schedViewDate = new Date(2026, 11, 21);
+    let schedSelectedDate = "2026-12-21";
+    let schedOwnerFilter = "__ALL__";
+
+    function isHost() {
+      return Boolean(roomData.meta?.host && currentUser === roomData.meta.host);
+    }
+    function canManageItem(owner) {
+      return isHost() || (owner && owner === currentUser);
+    }
+    function getAllowedDays() {
+      const arr = roomData.meta?.allowedDays;
+      return Array.isArray(arr) && arr.length ? arr : [0, 1, 2, 3, 4, 5, 6];
+    }
+    function isDateAllowed(dateStr) {
+      if (!dateStr) return true;
+      const d = new Date(dateStr + "T00:00:00");
+      if (Number.isNaN(d.getTime())) return true;
+      return getAllowedDays().includes(d.getDay());
+    }
+
+    function formatDateStr(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    async function fetchRoom(code) {
+      if (HAS_FIREBASE) {
+        const snap = await window.__firebaseGet(dbRef(`calendars/${code}/meta`));
+        return snap.exists() ? { meta: snap.val() } : null;
+      }
+      return loadLocalDB()[code] || null;
+    }
+
+    function subscribeRoom(code) {
+      if (HAS_FIREBASE) {
+        window.__firebaseOnValue(`calendars/${code}`, (snap) => {
+          roomData = snap.val() || { meta: {}, bookings: {}, schedules: {}, markers: {} };
+          renderAll();
+        });
+      } else {
+        roomData = loadLocalDB()[code] || { meta: {}, bookings: {}, schedules: {}, markers: {} };
+        renderAll();
+      }
+    }
+
+    async function writeRoom(code, nextData, opts = {}) {
+      roomData = nextData;
+      if (HAS_FIREBASE) {
+        if (opts.createRoom && nextData.meta) {
+          await setFn(dbRef(`calendars/${code}/meta`), nextData.meta);
+          return renderAll();
+        }
+        const updates = {};
+        if (opts.allowedDays) {
+          updates["meta/allowedDays"] = opts.allowedDays;
+        }
+        if (opts.bookingId) {
+          const b = nextData.bookings?.[opts.bookingId];
+          updates[`bookings/${opts.bookingId}`] = b || null;
+        }
+        if (opts.scheduleId) {
+          const s = nextData.schedules?.[opts.scheduleId];
+          updates[`schedules/${opts.scheduleId}`] = s || null;
+        }
+        if (opts.markerId) {
+          const m = nextData.markers?.[opts.markerId];
+          updates[`markers/${opts.markerId}`] = m || null;
+        }
+        if (opts.clearBookingsAndSchedules) {
+          updates["bookings"] = null;
+          updates["schedules"] = null;
+        }
+        if (Object.keys(updates).length) {
+          await window.__firebaseUpdate(dbRef(`calendars/${code}`), updates);
+        } else {
+          const subUpdates = {};
+          subUpdates["bookings"] = nextData.bookings && Object.keys(nextData.bookings).length ? nextData.bookings : null;
+          subUpdates["schedules"] = nextData.schedules && Object.keys(nextData.schedules).length ? nextData.schedules : null;
+          subUpdates["markers"] = nextData.markers && Object.keys(nextData.markers).length ? nextData.markers : null;
+          await window.__firebaseUpdate(dbRef(`calendars/${code}`), subUpdates);
+        }
+      } else {
+        const db = loadLocalDB();
+        db[code] = nextData;
+        saveLocalDB(db);
+      }
+      renderAll();
+    }
+
+    async function safeWriteRoom(code, nextData, opts = {}) {
+      try {
+        await writeRoom(code, nextData, opts);
+      } catch (err) {
+        console.error(err);
+        alert(`寫入失敗（${err?.code || err?.message || err}）。請確認 Firebase Realtime Database Rules。`);
+      }
+    }
+
+    function renderCalendar() {
+      const y = viewDate.getFullYear();
+      const m = viewDate.getMonth();
+      document.getElementById("month-label").textContent = `${y} 年 ${m + 1} 月`;
+
+      const firstDay = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const bookings = Object.values(roomData.bookings || {});
+      const markers = Object.values(roomData.markers || {});
+      const allowedDays = getAllowedDays();
+
+      const cells = [];
+      for (let i = 0; i < firstDay; i++) {
+        cells.push(`<div class="min-h-24 sm:h-28 rounded-2xl bg-white/[0.02]"></div>`);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const dow = new Date(y, m, day).getDay();
+        const isAllowed = allowedDays.includes(dow);
+        const dayItems = bookings.filter(b => b.date === dateStr);
+        const dayMarkers = markers.filter(mk => mk.date === dateStr);
+        const isConflict = dayItems.length >= 2;
+        const isSelected = dateStr === selectedDate;
+
+        const borderClass = !isAllowed
+          ? "border-white/5 bg-black/40 opacity-55"
+          : isConflict
+            ? "border-amber-400/70 bg-amber-500/15"
+            : isSelected
+              ? "border-cyan-400 bg-cyan-500/15"
+              : "border-white/10 bg-white/[0.03] hover:bg-white/[0.07]";
+
+        cells.push(`
+          <button data-date="${dateStr}" class="cal-day min-h-24 sm:h-28 rounded-2xl border ${borderClass} p-2 flex flex-col justify-between text-left transition">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-sm sm:text-base font-extrabold ${isSelected ? "text-cyan-200" : "text-slate-100"}">${day}</span>
+              <span class="text-xs">${dayMarkers.map(mk => MARKER_ICONS[mk.icon] || "💣").join("")}</span>
+            </div>
+            <div class="space-y-1">
+              ${!isAllowed ? `<span class="text-[10px] text-slate-500">未開放</span>` : ""}
+              ${dayItems.length ? `<span class="inline-block text-[11px] px-2 py-0.5 rounded-md bg-black/50 ${isConflict ? "text-amber-300 font-extrabold" : "text-cyan-300 font-bold"}">${isConflict ? `撞期 ${dayItems.length}` : `${dayItems.length} 筆`}</span>` : ""}
+              ${dayMarkers.slice(0, 1).map(mk => `<div class="text-[10px] text-amber-200 truncate">${MARKER_ICONS[mk.icon] || "💣"} ${mk.label}</div>`).join("")}
+            </div>
+          </button>
+        `);
+      }
+
+      const grid = document.getElementById("calendar-grid");
+      grid.innerHTML = cells.join("");
+      grid.querySelectorAll(".cal-day").forEach(btn => {
+        btn.onclick = () => {
+          selectedDate = btn.dataset.date;
+          document.getElementById("booking-date").value = selectedDate;
+          document.getElementById("selected-date-label").textContent = selectedDate;
+          renderCalendar();
+          renderDayBookings();
+        };
+      });
+    }
+
+    function renderDayBookings() {
+      const entries = Object.entries(roomData.bookings || {})
+        .filter(([, b]) => b.date === selectedDate)
+        .sort((a, b) => (a[1].time || "").localeCompare(b[1].time || ""));
+
+      const dayMarkers = Object.values(roomData.markers || {}).filter(mk => mk.date === selectedDate);
+      const isConflict = entries.length >= 2;
+      document.getElementById("conflict-banner").classList.toggle("hidden", !isConflict);
+
+      const container = document.getElementById("day-bookings-list");
+      const markerBanner = dayMarkers.length
+        ? `<div class="rounded-xl bg-amber-500/15 border border-amber-400/30 px-3 py-2 text-xs text-amber-200 space-y-1">
+            ${dayMarkers.map(mk => `<div>${MARKER_ICONS[mk.icon] || "💣"} <strong>${mk.label}</strong></div>`).join("")}
+          </div>`
+        : "";
+
+      if (!entries.length) {
+        container.innerHTML = markerBanner + `<p class="text-xs text-slate-500">這一天目前沒有預約，可直接填寫上方表單新增。</p>`;
+        return;
+      }
+
+      container.innerHTML = markerBanner + entries.map(([id, b]) => {
+        const comments = Object.values(b.comments || {});
+        const canDelete = canManageItem(b.owner);
+        const statusColor = b.status === "confirmed"
+          ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
+          : isConflict
+            ? "bg-amber-500/20 text-amber-300 border-amber-400/40"
+            : "bg-cyan-500/20 text-cyan-300 border-cyan-400/40";
+        const statusLabel = b.status === "confirmed" ? "已確認" : isConflict ? "撞期協調中" : "預約中";
+
+        return `
+          <div class="rounded-2xl bg-black/35 border ${isConflict ? "border-amber-400/50" : "border-white/10"} p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="font-mono text-cyan-300 font-bold">${b.time}</span>
+                  <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusColor}">${statusLabel}</span>
+                </div>
+                <h4 class="font-extrabold text-sm text-white mt-1">${b.title}</h4>
+                <p class="text-[11px] text-slate-400">預約人：${b.owner || "匿名"} ${b.note ? `· ${b.note}` : ""}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${isHost() ? `<button data-confirm="${id}" class="confirm-btn text-[11px] px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30">確認</button>` : ""}
+                ${canDelete
+                  ? `<button data-del-booking="${id}" class="del-booking-btn text-[11px] px-2 py-1 rounded-lg bg-white/10 text-slate-300 hover:text-rose-300" title="刪除"><i class="fa-solid fa-trash"></i></button>`
+                  : `<span class="text-[10px] px-2 py-1 rounded-lg bg-white/5 text-slate-500">僅本人可刪</span>`}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-white/10 space-y-1.5">
+              <div class="text-[11px] text-amber-300/90 font-bold"><i class="fa-regular fa-comments mr-1"></i>協調留言（${comments.length}）</div>
+              <div class="space-y-1 max-h-28 overflow-y-auto">
+                ${comments.map(c => `<div class="text-[11px] bg-white/5 rounded-lg px-2.5 py-1.5"><span class="font-bold text-cyan-200">${c.author}：</span><span class="text-slate-200">${c.text}</span></div>`).join("") || `<div class="text-[11px] text-slate-500">尚無協調留言</div>`}
+              </div>
+              <div class="flex gap-1.5">
+                <input data-comment-input="${id}" type="text" placeholder="留言協調時段或提出替代方案..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/15 text-xs" />
+                <button data-comment-send="${id}" class="comment-send-btn px-3 py-1.5 rounded-lg bg-amber-500/25 text-amber-200 border border-amber-400/40 text-xs font-bold">送出</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll(".confirm-btn").forEach(btn => btn.onclick = async () => {
+        if (!isHost()) return;
+        const next = structuredClone(roomData);
+        const bId = btn.dataset.confirm;
+        if (next.bookings[bId]) next.bookings[bId].status = "confirmed";
+        await safeWriteRoom(currentRoom, next, { bookingId: bId });
+      });
+
+      container.querySelectorAll(".del-booking-btn").forEach(btn => btn.onclick = async () => {
+        const id = btn.dataset.delBooking;
+        const target = roomData.bookings?.[id];
+        if (!target || !canManageItem(target.owner)) return alert("只能刪除自己的預約。");
+        const next = structuredClone(roomData);
+        delete next.bookings[id];
+        await safeWriteRoom(currentRoom, next, { bookingId: id });
+      });
+
+      container.querySelectorAll(".comment-send-btn").forEach(btn => btn.onclick = async () => {
+        const id = btn.dataset.commentSend;
+        const input = container.querySelector(`[data-comment-input="${id}"]`);
+        const text = input?.value.trim();
+        if (!text) return;
+        const next = structuredClone(roomData);
+        next.bookings[id].comments = next.bookings[id].comments || {};
+        next.bookings[id].comments["c_" + Date.now()] = {
+          author: currentUser,
+          text,
+          time: new Date().toTimeString().slice(0, 5)
+        };
+        await safeWriteRoom(currentRoom, next, { bookingId: id });
+      });
+    }
+
+    function renderScheduleCalendar() {
+      const y = schedViewDate.getFullYear();
+      const m = schedViewDate.getMonth();
+      document.getElementById("sched-month-label").textContent = `${y} 年 ${m + 1} 月`;
+
+      const firstDay = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const schedules = Object.values(roomData.schedules || {}).filter(s =>
+        schedOwnerFilter === "__ALL__" || (s.owner || "組員") === schedOwnerFilter
+      );
+      const markers = Object.values(roomData.markers || {});
+      const allowedDays = getAllowedDays();
+
+      const cells = [];
+      for (let i = 0; i < firstDay; i++) {
+        cells.push(`<div class="min-h-24 sm:h-28 rounded-2xl bg-white/[0.02]"></div>`);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const dow = new Date(y, m, day).getDay();
+        const isAllowed = allowedDays.includes(dow);
+        const dayItems = schedules.filter(s => s.targetDate === dateStr);
+        const dayMarkers = markers.filter(mk => mk.date === dateStr);
+        const isSelected = dateStr === schedSelectedDate;
+        const owners = [...new Set(dayItems.map(s => s.owner || "組員"))];
+
+        const borderClass = !isAllowed
+          ? "border-white/5 bg-black/40 opacity-55"
+          : isSelected
+            ? "border-purple-400 bg-purple-500/20"
+            : dayItems.length
+              ? "border-purple-400/40 bg-purple-500/10 hover:bg-purple-500/15"
+              : "border-white/10 bg-white/[0.03] hover:bg-white/[0.07]";
+
+        cells.push(`
+          <button data-sched-date="${dateStr}" class="sched-cal-day min-h-24 sm:h-28 rounded-2xl border ${borderClass} p-2 flex flex-col justify-between text-left transition">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-sm sm:text-base font-extrabold ${isSelected ? "text-purple-200" : "text-slate-100"}">${day}</span>
+              <span class="text-xs">${dayMarkers.map(mk => MARKER_ICONS[mk.icon] || "💣").join("")}</span>
+            </div>
+            <div class="space-y-1">
+              ${dayItems.length ? `<span class="inline-block text-[11px] px-2 py-0.5 rounded-md bg-black/50 text-purple-200 font-bold">${dayItems.length} 項 · ${owners.slice(0, 2).join(",")}</span>` : ""}
+              ${dayItems.slice(0, 1).map(s => `<div class="text-[11px] text-slate-300 truncate">${s.title || ""}</div>`).join("")}
+            </div>
+          </button>
+        `);
+      }
+
+      const grid = document.getElementById("sched-calendar-grid");
+      grid.innerHTML = cells.join("");
+      grid.querySelectorAll(".sched-cal-day").forEach(btn => {
+        btn.onclick = () => {
+          schedSelectedDate = btn.dataset.schedDate;
+          document.getElementById("sched-date").value = schedSelectedDate;
+          document.getElementById("sched-selected-date-label").textContent = schedSelectedDate;
+          document.getElementById("sched-day-title").textContent = schedSelectedDate;
+          renderScheduleCalendar();
+          renderSchedules();
+        };
+      });
+    }
+
+    function scheduleCardHTML(id, s) {
+      const owner = s.owner || "組員";
+      const canDelete = canManageItem(owner);
+      return `
+        <article class="rounded-2xl bg-black/35 border border-white/10 p-3.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-200 font-bold">${s.phase || "後續階段"}</span>
+              <span class="px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-200 font-bold">${owner}</span>
+            </div>
+            <span class="text-slate-400">${s.targetDate || "未定日期"}</span>
+          </div>
+          <h4 class="font-extrabold text-white text-sm">${s.title}</h4>
+          <p class="text-xs text-slate-300">${s.note || "無備註"}</p>
+          <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+            <button data-convert="${id}" class="convert-btn px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 text-xs font-bold">
+              轉成預約
+            </button>
+            ${canDelete
+              ? `<button data-del-sched="${id}" class="del-sched-btn text-xs text-slate-400 hover:text-rose-300">刪除</button>`
+              : `<span class="text-[10px] text-slate-500">僅本人可刪</span>`}
+          </div>
+        </article>
+      `;
+    }
+
+    function bindScheduleActions(rootEl) {
+      rootEl.querySelectorAll(".convert-btn").forEach(btn => btn.onclick = async () => {
+        const id = btn.dataset.convert;
+        const s = roomData.schedules[id];
+        if (!s) return;
+        const target = s.targetDate || schedSelectedDate || selectedDate;
+        if (!isDateAllowed(target)) return alert("此日期目前未開放預約。");
+        const next = structuredClone(roomData);
+        next.bookings = next.bookings || {};
+        const newBookingId = "b_" + Date.now();
+        next.bookings[newBookingId] = {
+          date: target,
+          time: "14:00",
+          title: s.title,
+          owner: currentUser,
+          status: "booked",
+          note: `由排程轉入：${s.note || ""}`,
+          comments: {}
+        };
+        await safeWriteRoom(currentRoom, next, { bookingId: newBookingId });
+        selectedDate = target;
+        viewDate = new Date(target + "T00:00:00");
+        document.getElementById("booking-date").value = selectedDate;
+        document.getElementById("selected-date-label").textContent = selectedDate;
+        switchTab("booking");
+      });
+
+      rootEl.querySelectorAll(".del-sched-btn").forEach(btn => btn.onclick = async () => {
+        const id = btn.dataset.delSched;
+        const target = roomData.schedules?.[id];
+        if (!target || !canManageItem(target.owner)) return alert("只能刪除自己的排程。");
+        const next = structuredClone(roomData);
+        delete next.schedules[id];
+        await safeWriteRoom(currentRoom, next, { scheduleId: id });
+      });
+    }
+
+    function renderSchedules() {
+      const allEntries = Object.entries(roomData.schedules || {});
+      const owners = new Set([currentUser]);
+      allEntries.forEach(([, s]) => { if (s.owner) owners.add(s.owner); });
+      Object.values(roomData.bookings || {}).forEach(b => { if (b.owner) owners.add(b.owner); });
+
+      const filterEl = document.getElementById("sched-owner-filter");
+      filterEl.innerHTML = `<option value="__ALL__">全部組員</option>` + [...owners].map(o =>
+        `<option value="${o}" ${schedOwnerFilter === o ? "selected" : ""}>${o}</option>`
+      ).join("");
+      filterEl.onchange = () => {
+        schedOwnerFilter = filterEl.value;
+        renderScheduleCalendar();
+        renderSchedules();
+      };
+
+      const filtered = allEntries.filter(([, s]) =>
+        schedOwnerFilter === "__ALL__" || (s.owner || "組員") === schedOwnerFilter
+      );
+
+      const dayEntries = filtered.filter(([, s]) => s.targetDate === schedSelectedDate);
+      const dayList = document.getElementById("sched-day-list");
+      dayList.innerHTML = dayEntries.length
+        ? dayEntries.map(([id, s]) => scheduleCardHTML(id, s)).join("")
+        : `<p class="text-xs text-slate-500">這一天沒有排程，可在上方新增或查看下方總覽。</p>`;
+
+      const overviewEntries = filtered.filter(([, s]) => !s.targetDate || s.targetDate !== schedSelectedDate);
+      const list = document.getElementById("schedule-list");
+      list.innerHTML = overviewEntries.length
+        ? overviewEntries.map(([id, s]) => scheduleCardHTML(id, s)).join("")
+        : `<p class="text-xs text-slate-500">目前沒有其他未定日或跨日排程。</p>`;
+
+      bindScheduleActions(dayList);
+      bindScheduleActions(list);
+    }
+
+    function renderSettingsModal() {
+      const host = isHost();
+      document.getElementById("settings-role-hint").textContent = host
+        ? `你是房主（${roomData.meta?.host}），可調整開放星期、管理預約與放置期限炸彈／圖示`
+        : `目前為組員檢視模式（房主：${roomData.meta?.host || "未設定"}）；僅房主可修改開放星期與全區預約`;
+
+      const allowed = getAllowedDays();
+      const box = document.getElementById("allowed-days-box");
+      box.innerHTML = DAY_NAMES.map((name, idx) => `
+        <button type="button" data-dow="${idx}" ${host ? "" : "disabled"}
+          class="dow-btn py-2 rounded-xl border font-bold ${allowed.includes(idx) ? "bg-cyan-500/25 border-cyan-400 text-cyan-200" : "bg-white/5 border-white/10 text-slate-500"}">
+          週${name}
+        </button>
+      `).join("");
+      box.querySelectorAll(".dow-btn").forEach(btn => btn.onclick = async () => {
+        if (!host || !currentRoom) return;
+        const dow = Number(btn.dataset.dow);
+        const nextSet = new Set(getAllowedDays());
+        nextSet.has(dow) ? nextSet.delete(dow) : nextSet.add(dow);
+        if (!nextSet.size) return alert("至少要保留一天可預約／排程。");
+        const next = structuredClone(roomData);
+        next.meta = next.meta || {};
+        const daysArr = [...nextSet].sort();
+        next.meta.allowedDays = daysArr;
+        await safeWriteRoom(currentRoom, next, { allowedDays: daysArr });
+      });
+
+      const markers = Object.entries(roomData.markers || {});
+      document.getElementById("marker-list").innerHTML = markers.length
+        ? markers.map(([id, mk]) => `
+          <div class="flex items-center justify-between text-xs bg-white/5 rounded-xl px-3 py-2">
+            <span>${MARKER_ICONS[mk.icon] || "💣"} <strong>${mk.date}</strong> · ${mk.label}</span>
+            ${host ? `<button data-del-mk="${id}" class="del-mk-btn text-rose-300 hover:underline">移除</button>` : ""}
+          </div>
+        `).join("")
+        : `<p class="text-xs text-slate-500">尚未放置炸彈或圖示。</p>`;
+
+      document.querySelectorAll(".del-mk-btn").forEach(btn => btn.onclick = async () => {
+        if (!host || !currentRoom) return;
+        const next = structuredClone(roomData);
+        const mkId = btn.dataset.delMk;
+        delete next.markers[mkId];
+        await safeWriteRoom(currentRoom, next, { markerId: mkId });
+      });
+
+      const bookings = Object.entries(roomData.bookings || {});
+      document.getElementById("admin-bookings-list").innerHTML = bookings.length
+        ? bookings.map(([id, b]) => `
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-white/5 rounded-xl px-3 py-2">
+            <div>
+              <strong class="text-white">${b.date} ${b.time}</strong> · ${b.title}
+              <span class="text-slate-400">（${b.owner || "匿名"}）</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${host ? `<button data-adm-confirm="${id}" class="adm-confirm px-2 py-1 rounded bg-emerald-500/20 text-emerald-200">確認</button>` : ""}
+              ${canManageItem(b.owner) ? `<button data-adm-del="${id}" class="adm-del px-2 py-1 rounded bg-rose-500/20 text-rose-200">刪除</button>` : ""}
+            </div>
+          </div>
+        `).join("")
+        : `<p class="text-xs text-slate-500">目前沒有預約紀錄。</p>`;
+
+      document.querySelectorAll(".adm-confirm").forEach(btn => btn.onclick = async () => {
+        const next = structuredClone(roomData);
+        const bId = btn.dataset.admConfirm;
+        if (next.bookings[bId]) next.bookings[bId].status = "confirmed";
+        await safeWriteRoom(currentRoom, next, { bookingId: bId });
+      });
+      document.querySelectorAll(".adm-del").forEach(btn => btn.onclick = async () => {
+        const id = btn.dataset.admDel;
+        const target = roomData.bookings?.[id];
+        if (!target || !canManageItem(target.owner)) return;
+        const next = structuredClone(roomData);
+        delete next.bookings[id];
+        await safeWriteRoom(currentRoom, next, { bookingId: id });
+      });
+
+      const dangerZone = document.getElementById("host-danger-zone");
+      if (dangerZone) {
+        dangerZone.classList.toggle("hidden", !host);
+      }
+    }
+
+    function renderAll() {
+      document.getElementById("cal-title").textContent = roomData.meta?.title || `協作日曆 #${currentRoom}`;
+      document.getElementById("cal-code-badge").textContent = `#${currentRoom}`;
+      document.getElementById("cal-mode-badge").textContent = roomData.meta?.mode === "temporary" ? "臨時活動" : "常駐日曆";
+      document.getElementById("host-badge").textContent = `房主：${roomData.meta?.host || "未設定"}`;
+      document.getElementById("current-user-label").textContent = currentUser;
+      document.getElementById("room-status-text").textContent = HAS_FIREBASE
+        ? `已連線 Firebase Realtime Database · 房號 ${currentRoom}`
+        : `離線／本機模擬模式 · 房號 ${currentRoom}（貼上 firebaseConfig 後切換雲端）`;
+      renderCalendar();
+      renderDayBookings();
+      renderScheduleCalendar();
+      renderSchedules();
+      if (!document.getElementById("settings-modal").classList.contains("hidden")) {
+        renderSettingsModal();
+      }
+    }
+
+    function switchTab(tab) {
+      const isBooking = tab === "booking";
+      document.getElementById("view-booking").classList.toggle("hidden", !isBooking);
+      document.getElementById("view-schedule").classList.toggle("hidden", isBooking);
+      document.getElementById("tab-booking-btn").className = isBooking
+        ? "px-4 py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40 text-xs font-extrabold"
+        : "px-4 py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10 text-xs font-extrabold";
+      document.getElementById("tab-schedule-btn").className = !isBooking
+        ? "px-4 py-2 rounded-xl bg-purple-500/25 text-purple-200 border border-purple-400/40 text-xs font-extrabold"
+        : "px-4 py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10 text-xs font-extrabold";
+    }
+
+    // Auth Modal
+    document.getElementById("mode-join-tab").onclick = () => {
+      authMode = "join";
+      document.getElementById("create-extra").classList.add("hidden");
+      document.getElementById("mode-join-tab").className = "py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40";
+      document.getElementById("mode-create-tab").className = "py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10";
+    };
+    document.getElementById("mode-create-tab").onclick = () => {
+      authMode = "create";
+      document.getElementById("create-extra").classList.remove("hidden");
+      document.getElementById("mode-create-tab").className = "py-2 rounded-xl bg-cyan-500/25 text-cyan-200 border border-cyan-400/40";
+      document.getElementById("mode-join-tab").className = "py-2 rounded-xl bg-white/5 text-slate-300 border border-white/10";
+    };
+
+    document.getElementById("auth-submit-btn").onclick = async () => {
+      const errEl = document.getElementById("auth-error");
+      errEl.classList.add("hidden");
+      const nick = document.getElementById("auth-nickname").value.trim() || "組員";
+      const code = document.getElementById("auth-code").value.trim();
+      const pass = document.getElementById("auth-password").value;
+
+      if (!/^[0-9]{4}$/.test(code)) {
+        errEl.textContent = "請輸入 4 位數字房號。";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      if (!pass) {
+        errEl.textContent = "請輸入房間密碼。";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const submitBtn = document.getElementById("auth-submit-btn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "連線中...";
+      try {
+        const passHash = await sha256(pass);
+        const existing = await fetchRoom(code);
+
+        if (authMode === "create") {
+          if (existing && existing.meta && existing.meta.passHash) {
+            errEl.textContent = "此房號已存在，請改用「加入現有房間」或換一組房號。";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          const title = document.getElementById("auth-title").value.trim() || `協作日曆 #${code}`;
+          const mode = document.getElementById("auth-mode").value;
+          currentRoom = code;
+          currentUser = nick;
+          await safeWriteRoom(code, {
+            meta: { title, mode, host: nick, allowedDays: [0, 1, 2, 3, 4, 5, 6], passHash, createdAt: Date.now() },
+            bookings: {},
+            schedules: {},
+            markers: {}
+          }, { createRoom: true });
+          subscribeRoom(code);
+        } else {
+          if (!existing || !existing.meta || existing.meta.passHash !== passHash) {
+            errEl.textContent = "房號不存在或密碼錯誤。";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          currentRoom = code;
+          currentUser = nick;
+          subscribeRoom(code);
+        }
+
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ code, nick }));
+        document.getElementById("auth-modal").classList.add("hidden");
+      } catch (err) {
+        console.error(err);
+        errEl.textContent = `連線或寫入失敗（${err?.code || err?.message || err}）。請確認 Firebase Realtime Database Rules 是否已發布。`;
+        errEl.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "解鎖並進入日曆";
+      }
+    };
+
+    document.getElementById("demo-offline-btn").onclick = async () => {
+      currentRoom = "4827";
+      currentUser = "大蝦";
+      const db = loadLocalDB();
+      if (!db["4827"]) {
+        db["4827"] = {
+          meta: { title: "期末專題進度板", mode: "persistent", host: "大蝦", allowedDays: [0, 1, 2, 3, 4, 5, 6], passHash: await sha256("1234"), createdAt: Date.now() },
+          bookings: {
+            b_1: { date: "2026-12-21", time: "14:00", title: "音效與程式對接", owner: "大蝦", status: "conflict", note: "借 2F 討論室", comments: { c_1: { author: "小明", text: "我 14:00 也會用，能改 15:30 嗎？", time: "17:20" } } },
+            b_2: { date: "2026-12-21", time: "14:30", title: "美術貼圖驗收", owner: "小美", status: "conflict", note: "需投影幕", comments: {} }
+          },
+          schedules: {
+            s_1: { phase: "測試週", title: "整合角色動畫與音效", owner: "大蝦", targetDate: "2026-12-24", note: "等對接完成後鎖定時間" },
+            s_2: { phase: "美術週", title: "補齊場景貼圖與燈光", owner: "小美", targetDate: "2026-12-21", note: "先排定再轉預約" }
+          },
+          markers: {
+            m_1: { date: "2026-12-25", icon: "bomb", label: "期末 Demo 死線" }
+          }
+        };
+        saveLocalDB(db);
+      }
+      subscribeRoom("4827");
+      document.getElementById("auth-modal").classList.add("hidden");
+    };
+
+    document.getElementById("open-host-settings-btn").onclick = () => {
+      if (!currentRoom) return alert("請先進入房間。");
+      document.getElementById("marker-date").value = selectedDate;
+      renderSettingsModal();
+      document.getElementById("settings-modal").classList.remove("hidden");
+    };
+    document.getElementById("close-settings-btn").onclick = () => {
+      document.getElementById("settings-modal").classList.add("hidden");
+    };
+
+    document.getElementById("marker-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!isHost() || !currentRoom) return alert("只有房主可以放置炸彈或圖示。");
+      const next = structuredClone(roomData);
+      next.markers = next.markers || {};
+      next.markers["m_" + Date.now()] = {
+        date: document.getElementById("marker-date").value,
+        icon: document.getElementById("marker-icon").value,
+        label: document.getElementById("marker-label").value.trim()
+      };
+      document.getElementById("marker-label").value = "";
+      const newMarkerId = Object.keys(next.markers || {}).pop();
+      await safeWriteRoom(currentRoom, next, { markerId: newMarkerId });
+      renderSettingsModal();
+    };
+
+    document.getElementById("switch-room-btn").onclick = () => document.getElementById("auth-modal").classList.remove("hidden");
+    document.getElementById("tab-booking-btn").onclick = () => switchTab("booking");
+    document.getElementById("tab-schedule-btn").onclick = () => switchTab("schedule");
+
+    document.getElementById("prev-month-btn").onclick = () => {
+      viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1);
+      renderCalendar();
+    };
+    document.getElementById("next-month-btn").onclick = () => {
+      viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1);
+      renderCalendar();
+    };
+    document.getElementById("today-btn").onclick = () => {
+      const now = new Date();
+      viewDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      selectedDate = formatDateStr(now);
+      document.getElementById("booking-date").value = selectedDate;
+      document.getElementById("selected-date-label").textContent = selectedDate;
+      renderAll();
+    };
+
+    document.getElementById("sched-prev-month-btn").onclick = () => {
+      schedViewDate = new Date(schedViewDate.getFullYear(), schedViewDate.getMonth() - 1, 1);
+      renderScheduleCalendar();
+    };
+    document.getElementById("sched-next-month-btn").onclick = () => {
+      schedViewDate = new Date(schedViewDate.getFullYear(), schedViewDate.getMonth() + 1, 1);
+      renderScheduleCalendar();
+    };
+    document.getElementById("sched-today-btn").onclick = () => {
+      const now = new Date();
+      schedViewDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      schedSelectedDate = formatDateStr(now);
+      document.getElementById("sched-date").value = schedSelectedDate;
+      document.getElementById("sched-selected-date-label").textContent = schedSelectedDate;
+      document.getElementById("sched-day-title").textContent = schedSelectedDate;
+      renderScheduleCalendar();
+      renderSchedules();
+    };
+
+    const bookingDateEl = document.getElementById("booking-date");
+    const bookingTimeEl = document.getElementById("booking-time");
+    const bookingTimePresetEl = document.getElementById("booking-time-preset");
+    const schedDateEl = document.getElementById("sched-date");
+
+    bookingDateEl.value = selectedDate;
+    schedDateEl.value = schedSelectedDate;
+    document.getElementById("sched-selected-date-label").textContent = schedSelectedDate;
+    document.getElementById("sched-day-title").textContent = schedSelectedDate;
+
+    // 讓整個日期與時間輸入框都能直接喚起選擇器
+    [bookingDateEl, bookingTimeEl, schedDateEl, document.getElementById("marker-date")].forEach(el => {
+      el.addEventListener("click", () => {
+        if (typeof el.showPicker === "function") {
+          try { el.showPicker(); } catch {}
+        }
+      });
+    });
+
+    bookingTimePresetEl.onchange = () => {
+      if (bookingTimePresetEl.value) {
+        bookingTimeEl.value = bookingTimePresetEl.value;
+        bookingTimePresetEl.value = "";
+      }
+    };
+
+    document.getElementById("booking-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!currentRoom) return;
+      const hint = document.getElementById("booking-rule-hint");
+      const date = bookingDateEl.value;
+      if (!isDateAllowed(date)) {
+        hint.textContent = "此日期不在房主開放的星期範圍內。";
+        hint.classList.remove("hidden");
+        return;
+      }
+      hint.classList.add("hidden");
+      const next = structuredClone(roomData);
+      next.bookings = next.bookings || {};
+      const newBookingId = "b_" + Date.now();
+      next.bookings[newBookingId] = {
+        date,
+        time: bookingTimeEl.value,
+        title: document.getElementById("booking-title").value.trim(),
+        owner: currentUser,
+        status: "booked",
+        note: document.getElementById("booking-note").value.trim(),
+        comments: {}
+      };
+      selectedDate = date;
+      document.getElementById("selected-date-label").textContent = selectedDate;
+      document.getElementById("booking-title").value = "";
+      document.getElementById("booking-note").value = "";
+      await safeWriteRoom(currentRoom, next, { bookingId: newBookingId });
+    };
+
+    document.getElementById("schedule-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!currentRoom) return;
+      const hint = document.getElementById("sched-rule-hint");
+      const tDate = schedDateEl.value;
+      if (tDate && !isDateAllowed(tDate)) {
+        hint.textContent = "此日期不在房主開放的星期範圍內。";
+        hint.classList.remove("hidden");
+        return;
+      }
+      hint.classList.add("hidden");
+      const next = structuredClone(roomData);
+      next.schedules = next.schedules || {};
+      const newScheduleId = "s_" + Date.now();
+      next.schedules[newScheduleId] = {
+        phase: document.getElementById("sched-phase").value.trim(),
+        title: document.getElementById("sched-title").value.trim(),
+        owner: currentUser,
+        targetDate: tDate,
+        note: document.getElementById("sched-note").value.trim()
+      };
+      if (tDate) {
+        schedSelectedDate = tDate;
+        schedViewDate = new Date(tDate + "T00:00:00");
+        document.getElementById("sched-selected-date-label").textContent = schedSelectedDate;
+        document.getElementById("sched-day-title").textContent = schedSelectedDate;
+      }
+      document.getElementById("sched-title").value = "";
+      document.getElementById("sched-note").value = "";
+      await safeWriteRoom(currentRoom, next, { scheduleId: newScheduleId });
+    };
+
+    document.getElementById("clear-room-btn").onclick = async () => {
+      if (!currentRoom) return;
+      if (!isHost()) return alert("只有房主可以清除整間房的資料。");
+      await safeWriteRoom(currentRoom, {
+        meta: roomData.meta,
+        bookings: {},
+        schedules: {},
+        markers: roomData.markers || {}
+      }, { clearBookingsAndSchedules: true });
+    };
+
+    async function deleteRoom(code) {
+      if (HAS_FIREBASE) {
+        await window.__firebaseUpdate(dbRef(`calendars/${code}`), {
+          meta: null,
+          bookings: null,
+          schedules: null,
+          markers: null
+        });
+      } else {
+        const db = loadLocalDB();
+        delete db[code];
+        saveLocalDB(db);
+      }
+    }
+
+    document.getElementById("delete-room-btn").onclick = async () => {
+      if (!currentRoom) return;
+      if (!isHost()) return alert("只有房主可以刪除整間房間。");
+      const confirmCode = prompt(`確定要永久刪除房間 #${currentRoom} 嗎？請輸入 4 位數房號確認：`);
+      if (confirmCode !== currentRoom) {
+        if (confirmCode !== null) alert("房號輸入不符，已取消刪除。");
+        return;
+      }
+      const targetCode = currentRoom;
+      try {
+        await deleteRoom(targetCode);
+        currentRoom = null;
+        roomData = { meta: {}, bookings: {}, schedules: {}, markers: {} };
+        localStorage.removeItem(SESSION_KEY);
+        document.getElementById("settings-modal").classList.add("hidden");
+        document.getElementById("auth-modal").classList.remove("hidden");
+        document.getElementById("room-status-text").textContent = `已刪除房間 #${targetCode}，可建立或加入其他房間。`;
+        alert(`房間 #${targetCode} 已刪除。`);
+      } catch (err) {
+        console.error(err);
+        alert(`刪除房間失敗（${err?.code || err?.message || err}）。請確認 Firebase Realtime Database Rules 是否允許刪除 meta 與各子節點。`);
+      }
+    };
+  </script>
+</body>
+</html>
